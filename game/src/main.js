@@ -47,7 +47,9 @@ const Main = (() => {
     bestEl.textContent = 'BEST ' + Race.fmtTime(p.bestLapTime || null);
     const kmh = Math.round(p.speed * 0.55);
     speedEl.innerHTML = kmh + ' <small>km/h</small>';
-    gearEl.textContent = p.offTrack ? 'OFF TRACK' : p.drifting ? 'DRIFT' : p.speed < 4 ? 'READY' : 'DRIVE';
+    const phase = Race.state.phase;
+    gearEl.textContent = p.offTrack ? 'OFF TRACK' : p.drifting ? 'DRIFT'
+      : (phase === 'menu' || phase === 'countdown') ? 'READY' : 'DRIVE';
     if (s.message) {
       msgEl.textContent = s.message;
       msgEl.classList.remove('hidden');
@@ -92,7 +94,8 @@ const Main = (() => {
       s.raceTime = 74.2;
       // Lap 2, bunched at the hairpin (u ~ 0.42 of the lap), player 3rd.
       const baseU = Track.totalLength * 0.42;
-      const spots = [0, -38, -76, -118, -160, -205];
+      const spots = [0, -38, -160, -118, -205, -76];
+      const speeds = [235, 228, 204, 216, 192, 228];
       s.cars.forEach((car, i) => {
         const u = baseU + spots[i];
         const p = Track.pointAt(u);
@@ -105,16 +108,18 @@ const Main = (() => {
         car.u = u;
         car.totalU = u + Track.totalLength;
         car.prevU = u;
+        car.nearIndex = p.index;
+        car.dist = car.startOffset + Track.totalLength + u;
+        car.prevDist = car.dist - 1;
         car.lap = 1;
         car.lapStartTime = 38.4;
         car.bestLapTime = 35.8;
-        const sp = 235 - i * 12;
+        const sp = speeds[i];
         car.vx = Math.cos(p.angle) * sp;
         car.vy = Math.sin(p.angle) * sp;
         car.speed = sp;
-        car.gatesHit = 7;
+        car.gatesHit = 1;
       });
-      s.player.totalU = baseU - 76 + Track.totalLength;
       Race.showMessage('', '');
       showOverlay(null);
       return;
@@ -138,13 +143,16 @@ const Main = (() => {
         car.u = u;
         car.totalU = u;
         car.prevU = u;
+        car.nearIndex = p.index;
+        car.dist = car.startOffset + u;
+        car.prevDist = car.dist - 1;
         car.lap = 0;
         car.lapStartTime = 0;
         const sp = 205 - i * 14;
         car.vx = Math.cos(p.angle) * sp;
         car.vy = Math.sin(p.angle) * sp;
         car.speed = sp;
-        car.gatesHit = 3;
+        car.gatesHit = 1;
       });
       // The two leaders overlap and throw sparks.
       const a = s.cars[0];
@@ -154,6 +162,7 @@ const Main = (() => {
       b.angle = a.angle + 0.35;
       Race.spawnSparks(a.x + 12, a.y + 5, 16, a.angle);
       Race.spawnSmoke(a.x, a.y, 6);
+      s.crashSparks = true;
       Race.showMessage('CONTACT!', '');
       s.messageT = 0;
       showOverlay(null);

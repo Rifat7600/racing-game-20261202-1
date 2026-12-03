@@ -4,7 +4,7 @@
 const Race = (() => {
   const TOTAL_LAPS = 3;
   const CARS = [
-    { name: 'YOU', color: '#e8e8e8', stripe: '#d92626', number: '7', isPlayer: true, aiTopSpeed: 0, aiLane: 0 },
+    { name: 'YOU', color: '#e8e8e8', stripe: '#d92626', number: '7', isPlayer: true, aiTopSpeed: 308, aiLane: 0, aiLookahead: 150 },
     { name: 'MARLOWE', color: '#2f7fe0', stripe: '#ffffff', number: '12', aiTopSpeed: 312, aiLane: -18, aiLookahead: 150, aiSkill: 1 },
     { name: 'OKAFOR', color: '#f2b705', stripe: '#20242a', number: '23', aiTopSpeed: 306, aiLane: 16, aiLookahead: 140, aiSkill: 1 },
     { name: 'LINDQVIST', color: '#2fbf71', stripe: '#ffffff', number: '4', aiTopSpeed: 300, aiLane: -8, aiLookahead: 135, aiSkill: 1 },
@@ -25,6 +25,7 @@ const Race = (() => {
     particles: [],
     pausedFrom: 'racing',
     finishRank: 0,
+    crashSparks: false,
   };
 
   function gridSlot(i) {
@@ -43,6 +44,7 @@ const Race = (() => {
     state.cars = [];
     state.particles = [];
     state.raceTime = 0;
+    state.crashSparks = false;
     state.countdownT = 0;
     state.countdownStep = -1;
     state.message = '';
@@ -60,6 +62,7 @@ const Race = (() => {
         aiLookahead: spec.aiLookahead, aiSkill: spec.aiSkill,
       });
       car.lapStartTime = 0;
+      car.startOffset = (Track.totalLength - g.u) % Track.totalLength;
       state.cars.push(car);
       if (car.isPlayer) state.player = car;
     });
@@ -96,16 +99,23 @@ const Race = (() => {
   }
 
   // A car's lap completes only after it passed all three gates in that lap.
+  // Distance is measured from the start line: dist is the arc length the
+  // car has travelled since the grid, startOffset is its grid slot's
+  // distance to the line, so rel is the distance past the line.
   function stepLap(car, dt) {
     void dt;
-    const lapBase = car.lap * Track.totalLength;
-    const gates = Track.gates;
+    const L = Track.totalLength;
+    const rel = car.dist - car.startOffset;
+    const prevRel = car.prevDist - car.startOffset;
+    if (rel < 0) return;
+    if (prevRel < 0) car.lapStartTime = state.raceTime;
+    const base = car.lap * L;
     for (let g = 0; g < 3; g++) {
-      const gateU = lapBase + gates[g];
-      if (car.prevU < gateU && car.totalU >= gateU) car.gatesHit |= 1 << g;
+      const gate = base + Track.gates[g];
+      if (prevRel < gate && rel >= gate) car.gatesHit |= 1 << g;
     }
-    const lineU = (car.lap + 1) * Track.totalLength;
-    if (car.prevU < lineU && car.totalU >= lineU) {
+    const line = (car.lap + 1) * L;
+    if (prevRel < line && rel >= line) {
       if (car.gatesHit === 7) {
         car.lap += 1;
         const now = state.raceTime;
@@ -271,6 +281,15 @@ const Race = (() => {
     updatePositions();
     stepParticles(dt);
 
+    // Crash-scene demo: the player's car keeps throwing sparks, so the
+    // shot always catches the scrape.
+    if (state.crashSparks) {
+      const bx = player.x - Math.cos(player.angle) * 18;
+      const by = player.y - Math.sin(player.angle) * 18;
+      spawnSparks(bx, by, 2, player.angle + Math.PI / 2);
+      if (Math.floor(state.raceTime * 10) % 3 === 0) spawnSmoke(bx, by, 1);
+    }
+
     // Engine + skid audio from the player's car.
     const ratio = Math.min(1, player.speed / Car.MAX_SPEED);
     AudioSys.setEngine(ratio, state.phase === 'racing');
@@ -279,6 +298,6 @@ const Race = (() => {
 
   return {
     TOTAL_LAPS, state, setupRace, startCountdown, showMessage,
-    fmtTime, ordinal, step, spawnSparks, spawnSmoke,
+    fmtTime, ordinal, step, stepParticles, spawnSparks, spawnSmoke,
   };
 })();

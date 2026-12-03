@@ -112,6 +112,29 @@ const Track = (() => {
     return best;
   }
 
+  // Full scan, used only when the local window has lost the car.
+  function nearestFull(x, y) {
+    let bestDist = Infinity;
+    let best = null;
+    for (let i = 0; i < count; i++) {
+      const a = points[i];
+      const b = points[(i + 1) % count];
+      const abx = b[0] - a[0];
+      const aby = b[1] - a[1];
+      const len2 = abx * abx + aby * aby;
+      let t = len2 > 0 ? ((x - a[0]) * abx + (y - a[1]) * aby) / len2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = a[0] + abx * t;
+      const py = a[1] + aby * t;
+      const d = Math.hypot(x - px, y - py);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { index: i, dist: d, px, py, u: cumLen[i] + t * Math.sqrt(len2) };
+      }
+    }
+    return best;
+  }
+
   // Deterministic city: a fixed hash of grid coordinates decides each block,
   // so the city never changes between runs and needs no random numbers.
   function hash2(ix, iy) {
@@ -128,8 +151,7 @@ const Track = (() => {
     for (let gy = 0; gy < Math.ceil(WORLD_H / CELL); gy++) {
       const cx = gx * CELL + CELL / 2;
       const cy = gy * CELL + CELL / 2;
-      const near = nearest(cx, cy, 0);
-      // The hint search is local; use a coarse full scan once at load.
+      // Coarse full scan once at load: keep blocks clear of the road.
       let minD = Infinity;
       for (let i = 0; i < count; i += 4) {
         const d = Math.hypot(points[i][0] - cx, points[i][1] - cy);
@@ -148,14 +170,13 @@ const Track = (() => {
           roof: hash2(gx + 11, gy + 5) > 0.5,
         });
       }
-      void near;
     }
   }
 
   return {
     points, count, cumLen, totalLength, corner, gates,
     HALF_WIDTH, WORLD_W, WORLD_H,
-    pointAt, nearest, wrapIndex, buildings, parks,
+    pointAt, nearest, nearestFull, wrapIndex, buildings, parks,
     startPoint: points[0],
     startAngle: Math.atan2(points[1][1] - points[0][1], points[1][0] - points[0][0]),
   };

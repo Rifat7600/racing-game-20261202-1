@@ -208,7 +208,8 @@ const Render = (() => {
 
   function frame() {
     const player = Race.state.player;
-    if (player) {
+    const phase = Race.state.phase;
+    if (player && phase !== 'menu') {
       const look = 0.35;
       const tx = player.x + player.vx * look - VIEW_W / 2;
       const ty = player.y + player.vy * look - VIEW_H / 2;

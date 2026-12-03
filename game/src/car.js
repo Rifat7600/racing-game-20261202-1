@@ -35,7 +35,10 @@ const Car = (() => {
       u: spec.u || 0,
       totalU: spec.u || 0,
       prevU: spec.u || 0,
-      nearIndex: 0,
+      dist: 0,
+      prevDist: 0,
+      startOffset: 0,
+      nearIndex: Track.pointAt(spec.u || 0).index,
       nearDist: 0,
       lap: 0,
       gatesHit: 0,
@@ -106,7 +109,12 @@ const Car = (() => {
 
   // Keep the car on the road: soft edge first, hard barrier at the wall.
   function stepTrack(car) {
-    const near = Track.nearest(car.x, car.y, car.nearIndex);
+    let near = Track.nearest(car.x, car.y, car.nearIndex);
+    if (near.dist > 200) {
+      // Lost the thread (a teleport or a scene placement): re-acquire
+      // with a full scan instead of trusting the local window.
+      near = Track.nearestFull(car.x, car.y);
+    }
     car.nearIndex = near.index;
     car.nearDist = near.dist;
     const prevU = car.u;
@@ -116,6 +124,8 @@ const Car = (() => {
     if (du < -Track.totalLength / 2) du += Track.totalLength;
     car.prevU = prevU;
     car.totalU += du;
+    car.prevDist = car.dist;
+    car.dist += du;
     car.offTrack = near.dist > Track.HALF_WIDTH - 10;
     car.scraping = false;
     if (near.dist > Track.HALF_WIDTH + 4) {
